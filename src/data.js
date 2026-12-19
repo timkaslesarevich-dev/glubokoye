@@ -1,5 +1,6 @@
 // Downloads the game data with progress reporting.
 import { G } from './game.js';
+import { initAssets } from './assets.js';
 
 async function fetchBytes(url, onBytes) {
   const r = await fetch(url);
@@ -63,6 +64,7 @@ function b64ToBytes(str) {
 }
 
 export async function loadAll(progress) {
+  await initAssets(); // asset list (data/manifest.json or the embedded copy) for src/assets.js
   if (document.getElementById('emb-mesh')) return loadEmbedded(progress);
   // hosts that cannot serve .gz files get the same bytes as base64 text
   const b64 = !!window.__MESH_B64;
