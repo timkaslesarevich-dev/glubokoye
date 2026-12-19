@@ -5,6 +5,7 @@ export const G = {
   wd: null,          // world.json (collision footprints, water, lamps, signs, places, ramps, pickups)
   meshBuf: null,     // ArrayBuffer of city_mesh.bin
   mapImg: null,      // HTMLImageElement of map.png
+  ground: null,      // Ground (src/ground.js): height(x,z), normal(x,z), surface(x,z)
   world: null, city: null, sky: null, cam: null, player: null, hud: null, audio: null,
   traffic: null, peds: null, police: null, missions: null, gps: null, fx: null, input: null,
   vehicles: [],      // every live Vehicle

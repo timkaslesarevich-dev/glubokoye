@@ -23,6 +23,7 @@ import { House16 } from './house16.js';
 import { Weapons } from './weapons.js';
 import { Voice } from './voice.js';
 import { clamp, rng } from './util.js';
+import { installGround } from './ground.js';
 
 const SAVE_KEY = 'ggg_save_v1', SET_KEY = 'ggg_settings_v1';
 const $ = (id) => document.getElementById(id);
@@ -203,6 +204,7 @@ async function boot() {
   G.camera = camera;
   G._camFwd = new THREE.Vector3(0, 0, 1);
   progress(0.58, 'Мир…');
+  installGround();
   G.world = new World(G.wd);
   G.city = new City(scene);
   await G.city.build((f, t) => progress(0.58 + f * 0.3, t));
