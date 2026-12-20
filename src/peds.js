@@ -2,26 +2,13 @@
 import { G } from './game.js';
 import { makeHuman, randomLook, animateHuman, disposeHuman } from './humans.js';
 import { RNG, rng, clamp, dampAngle, Grid, angleDiff } from './util.js';
+import { LINES, phrase } from './pedtalk.js';
+import { SPEECH_CATS } from './voice.js';
 
 const tmp = { x: 0, z: 0, nx: 0, nz: 0, depth: 0, hit: false };
 
-export const LINES = {
-  ambient: [
-    'Вишня в этом году — огонь!', 'На фестиваль вишни пойдёшь?', 'На Кагальном сегодня клюёт.', 'Опять минский автобус опаздывает…',
-    'Добры дзень!', 'Па чым сёння бульба на рынку?', 'Павел Сухой — наш зямляк, між іншым!', 'Пойду на Великое, искупаюсь.',
-    'Слыхал? Барона Мюнхгаузена опять на ядре видели!', 'Где тут остановка на вокзал?', 'Зімой на Кагальным каток будзе.', 'Сгущёнку купил — самая вкусная в стране!',
-    'Ну і спёка сёння…', 'В соборе вечером служба.', 'Внучку в музей сводила — понравилось.', 'Кто так паркуется?!', 'Дзякуй, усё добра.',
-    'Ох и дороги у нас…', 'Глубокое — маленький Минск!', 'Вечером на набережную?', 'Бульба — гэта жыццё.', 'Кот опять на крышу залез…',
-  ],
-  hit: ['Ай!', 'Куды прэш?!', 'Вочы дзе?!', 'Міліцыя!!!', 'Ты што, з глузду з\u2019ехаў?', 'Ой, ратуйце!', 'Да ты что творишь?!'],
-  punched: ['За што?!', 'Ах ты ж!', 'Ну, трымайся!', 'Ой-ой-ой!', 'Хулиган!', 'Сейчас милицию позову!'],
-  fight: ['Ну ўсё, ты папаўся!', 'Иди сюда!', 'Сейчас получишь!'],
-  dodge: ['Асцярожна!', 'Тармазі!', 'Ой!', 'Ну ты даёшь!', 'Глядзі куды едзеш!'],
-  jacked: ['Мая машына!!!', 'Злодзей! Дапамажыце!', 'Ну ўсё, званю ў міліцыю!', 'Верни машину, ирод!'],
-  honk: ['Ну чего сигналишь?', 'Иду я, иду!', 'Не бібікай!', 'Тише ты!'],
-  shot: ['Ай! Страляюць!', 'Ратуйце!', 'Ой, мамачкі!', 'Міліцыя!!!', 'Ложысь!'],
-};
-const pick = (a) => a[Math.floor(rng.next() * a.length)];
+// the phrase bank lives in pedtalk.js; LINES (the original lines) stays exported from here for missions.js
+export { LINES };
 
 class Ped {
   constructor(kind, x, z, path, seg, dir) {
@@ -40,7 +27,15 @@ class Ped {
     this.fx = 0; this.fz = 0;
     this.id = Math.random();
   }
-  say(text, time = 2.6) { this.bubble = { text, t: time }; if (G.voice) G.voice.ped(this, text); }
+  // speak a line: `cat` is the speech category of voice.js (radius, priority, pacing), `emo` the emotion.
+  // Chatter and greetings show their bubble only when actually uttered; reactions always show it.
+  say(text, time = 2.6, cat = 'react', emo = 'calm') {
+    const uttered = G.voice ? G.voice.ped(this, text, cat, emo) : true;
+    if (uttered || (cat !== 'ambient' && cat !== 'greet')) this.bubble = { text, t: Math.max(time, G.voice ? G.voice.estimate(text) + 0.3 : 0) };
+    return uttered;
+  }
+  // say a line of phrase-bank category `bank` (no repeats, fits the speaker and the moment)
+  bark(bank, cat = 'react', time = 2.2) { const ph = phrase(bank, this); return ph ? this.say(ph.text, time, cat, ph.emo) : false; }
   dispose() { disposeHuman(this.human); }
 }
 
@@ -130,7 +125,7 @@ export class Peds {
     p.hp -= power * 7;
     if (p.hp <= 0) { p.t += 6; p.hp = 30; }
     p.h = Math.atan2(-dx, -dz);
-    if (rng.chance(0.6)) p.say(pick(LINES.hit), 2);
+    if (rng.chance(0.6)) p.bark('hit', 'shout', 2);
     if (G.audio) G.audio.thud(Math.min(1, power / 12), p.x, p.z);
     if (G.fx) G.fx.hitStars(p.x, 1.2, p.z);
     G.stats.knocked++;
@@ -140,7 +135,7 @@ export class Peds {
   panic(x, z, r, except) {
     for (const q of this.list) {
       if (q === except || q.officer || q.state === 'down' || q.state === 'fight' || q.state === 'passenger' || q.script) continue;
-      if (Math.hypot(q.x - x, q.z - z) < r) { q.state = 'flee'; q.t = 6 + rng.next() * 4; q.fx = x; q.fz = z; if (rng.chance(0.25)) q.say(pick(LINES.hit), 1.8); }
+      if (Math.hypot(q.x - x, q.z - z) < r) { q.state = 'flee'; q.t = 6 + rng.next() * 4; q.fx = x; q.fz = z; if (rng.chance(0.25)) q.bark('panic', 'shout', 1.8); }
     }
   }
   shot(p, dmg, dx, dz) {
@@ -153,7 +148,7 @@ export class Peds {
       p.state = 'down'; p.t = 18 + rng.next() * 10; p.hp = 40; p.afterDown = 'flee';
     } else {
       p.vx += dx * 2; p.vz += dz * 2;
-      p.say(pick(LINES.shot), 2);
+      p.bark('shot', 'shout', 2);
       if (!p.officer) { p.state = 'flee'; p.t = 10; p.fx = G.player.x; p.fz = G.player.z; }
     }
     this.panic(p.x, p.z, 40, p);
@@ -176,10 +171,10 @@ export class Peds {
     if (power > 1 || p.hp <= 40 || p.state === 'down' || rng.chance(0.3)) { this.knock(p, fx, fz, 3 * power, null); }
     else {
       p.vx += fx * 2.5; p.vz += fz * 2.5;
-      p.say(pick(LINES.punched), 2);
-      if (!p.officer) {
-        if (p.kind === 'man' && rng.chance(0.55)) { p.state = 'fight'; p.t = 12; p.say(pick(LINES.fight), 2); }
-        else { p.state = 'flee'; p.t = 8; p.fx = x; p.fz = z; }
+      if (!p.officer && p.kind === 'man' && rng.chance(0.55)) { p.state = 'fight'; p.t = 12; p.bark('fight', 'shout', 2); }
+      else {
+        p.bark('punched', 'react', 2);
+        if (!p.officer) { p.state = 'flee'; p.t = 8; p.fx = x; p.fz = z; }
       }
     }
     this.panic(p.x, p.z, 12, p);
@@ -192,7 +187,7 @@ export class Peds {
     p.x = door.x; p.z = door.z;
     p.state = 'down'; p.t = 1.1;
     p.h = v.h + Math.PI / 2;
-    p.say(pick(LINES.jacked), 3);
+    p.bark('jacked', 'shout', 3);
     p.afterDown = p.kind === 'man' && rng.chance(0.4) ? 'fight' : 'flee';
     p.fx = v.x; p.fz = v.z;
     return p;
@@ -204,7 +199,7 @@ export class Peds {
       const f = dx * sh + dz * ch, r = -dx * ch + dz * sh;
       if (f > 0 && f < 14 && Math.abs(r) < 3 && p.state === 'walk') {
         p.state = 'dodge'; p.t = 0.7; p.dodgeDir = r > 0 ? 1 : -1; p.dsh = sh; p.dch = ch;
-        if (rng.chance(0.5)) p.say(pick(LINES.honk), 2);
+        if (rng.chance(0.5)) p.bark('honk', 'react', 2);
       }
     }
   }
@@ -233,16 +228,19 @@ export class Peds {
       }
     }
     const W = G.world;
+    const talkative = G.state === 'play' && !pl.vehicle;
+    this.crashCheck(pl);
     for (const p of this.list) {
       if (p.state === 'passenger') { p.human.root.visible = false; continue; }
       p.human.root.visible = true;
       let speed = 0, mode = 'idle';
       let tx = 0, tz = 0;
       if (p.bubble) { p.bubble.t -= dt; if (p.bubble.t <= 0) p.bubble = null; }
-      // ambient chatter near the player
+      // chatter and greetings near the player, reactions to what the player does on foot
       if (p.state === 'walk' || p.state === 'idle') {
         p.talkT -= dt;
-        if (p.talkT < 0) { p.talkT = 10 + rng.next() * 25; if (Math.hypot(p.x - pl.x, p.z - pl.z) < 14) p.say(pick(LINES.ambient), 3.2); }
+        if (p.talkT < 0) { p.talkT = 6 + rng.next() * 14; this.chatter(p, pl); }
+        if (talkative) this.notice(p, pl);
       }
       switch (p.state) {
         case 'walk': {
@@ -336,7 +334,7 @@ export class Peds {
         // dodge cars heading at us
         if (spd > 4 && p.state === 'walk') {
           const f = dx0 * sh + dz0 * ch, r = -dx0 * ch + dz0 * sh;
-          if (f > 0 && f < 4 + spd * 0.5 && Math.abs(r) < v.spec.W / 2 + 0.8 && rng.chance(0.85)) { p.state = 'dodge'; p.t = 0.6; p.dodgeDir = r > 0 ? 1 : -1; p.dsh = sh; p.dch = ch; if (rng.chance(0.4)) p.say(pick(LINES.dodge), 1.6); }
+          if (f > 0 && f < 4 + spd * 0.5 && Math.abs(r) < v.spec.W / 2 + 0.8 && rng.chance(0.85)) { p.state = 'dodge'; p.t = 0.6; p.dodgeDir = r > 0 ? 1 : -1; p.dsh = sh; p.dch = ch; if (rng.chance(0.4)) p.bark('dodge', 'react', 1.6); }
         }
         if (p.y > v.y + 1.5) continue;
         for (const off of v.circles) {
@@ -358,7 +356,12 @@ export class Peds {
       // player body
       if (!pl.vehicle) {
         const dx = p.x - pl.x, dz = p.z - pl.z, d = Math.hypot(dx, dz);
-        if (d < 0.62 && d > 1e-4) { p.x += (dx / d) * (0.62 - d) * 0.5; p.z += (dz / d) * (0.62 - d) * 0.5; }
+        if (d < 0.62 && d > 1e-4) {
+          p.x += (dx / d) * (0.62 - d) * 0.5; p.z += (dz / d) * (0.62 - d) * 0.5;
+          // shouldered aside by the player walking/running into them
+          const push = (pl.vx * dx + pl.vz * dz) / d;
+          if (push > 1.6 && (p.state === 'walk' || p.state === 'idle') && G.now - (p.bumpAt ?? -99) > 4) { p.bumpAt = G.now; if (rng.chance(0.7)) p.bark('bumped', 'react', 2); }
+        }
       }
       p.y = Math.max(0, W.groundHeight(p.x, p.z));
       animateHuman(p.human, dt, Math.hypot(p.vx, p.vz), mode, G.now);
@@ -366,6 +369,56 @@ export class Peds {
       root.position.set(p.x, p.y, p.z);
       root.rotation.y = p.h;
     }
+  }
+
+  // ---------------------------------------------------------------- speech triggers
+  // a passer-by near the player on foot greets them or says something about life; voice.js keeps the pacing
+  // (global gaps, per-person cooldowns), so only some of these timers end in a line
+  chatter(p, pl) {
+    if (G.state !== 'play' || pl.vehicle || !G.voice || p.officer || p.script) return;
+    const d = Math.hypot(p.x - pl.x, p.z - pl.z);
+    if (d > SPEECH_CATS.ambient.start) return;
+    const facing = Math.abs(angleDiff(p.h, Math.atan2(pl.x - p.x, pl.z - p.z))) < 1.2;
+    if (d < SPEECH_CATS.greet.start && facing && G.voice.ready(p, 'greet')) {
+      if (p.bark('greet', 'greet', 2.4)) { p.human.wave = 1.2; return; }
+    }
+    if (G.voice.ready(p, 'ambient')) p.bark('ambient', 'ambient', 3.2);
+  }
+  // reactions to the player on foot nearby: a gun in hand, sprinting past
+  notice(p, pl) {
+    if (p.officer || p.script) return;
+    const dx = p.x - pl.x, dz = p.z - pl.z, d = Math.hypot(dx, dz);
+    if (d > 9) return;
+    const now = G.now, Wp = G.weapons;
+    if (Wp && Wp.armed && now - (p.gunAt ?? -99) > 20) {
+      const look = (dx * Math.sin(pl.h) + dz * Math.cos(pl.h)) / (d || 1);
+      if (look > 0.8 || (Wp.aiming && d < 6)) {
+        p.gunAt = now;
+        p.bark('weapon', 'react', 2.4);
+        if (rng.chance(p.kind === 'granny' ? 0.4 : 0.6)) { p.state = 'flee'; p.t = 5 + rng.next() * 3; p.fx = pl.x; p.fz = pl.z; }
+        return;
+      }
+    }
+    if (d < 2.6 && Math.hypot(pl.vx, pl.vz) > 5.5 && now - (p.runAt ?? -99) > 12) { p.runAt = now; if (rng.chance(0.45)) p.bark('sprint', 'react', 1.8); }
+  }
+  // the player's car stopped abruptly (hit something): people around comment
+  crashCheck(pl) {
+    const v = pl.vehicle;
+    if (!v) { this.crashV = null; return; }
+    const sp = v.speed;
+    if (this.crashV === v && this.crashSp > 6 && this.crashSp - sp > 3.5 && G.now - (this.crashAt ?? -99) > 4 && G.state === 'play') {
+      this.crashAt = G.now;
+      const near = this.list.filter((p) => (p.state === 'walk' || p.state === 'idle') && !p.officer && !p.script && Math.hypot(p.x - v.x, p.z - v.z) < 22);
+      near.sort((a, b) => Math.hypot(a.x - v.x, a.z - v.z) - Math.hypot(b.x - v.x, b.z - v.z));
+      // the nearest one or two stop, turn to look and comment
+      for (let i = 0; i < Math.min(2, near.length); i++) {
+        if (i > 0 && !rng.chance(0.5)) break;
+        const q = near[i];
+        q.state = 'idle'; q.t = 2 + rng.next() * 2; q.h = Math.atan2(v.x - q.x, v.z - q.z);
+        q.bark('crash', 'react', 2.4);
+      }
+    }
+    this.crashV = v; this.crashSp = sp;
   }
 
   reattach(p) {

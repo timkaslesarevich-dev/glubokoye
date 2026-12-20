@@ -466,6 +466,7 @@ function frame(real, manual) {
   G.sky.update(dt, focus, camera);
   G.city.update(dtR, focus, G.night);
   if (G.audio.ok) G.audio.update(dtR);
+  if (G.voice) G.voice.update(dtR); // npc_voice: phrase pacing, range/vehicle cut-off of pedestrian speech
   if (st !== 'title') G.hud.update(dtR);
   G.input.endFrame();
   if (!window.__gggNoRender) renderer.render(scene, camera);
