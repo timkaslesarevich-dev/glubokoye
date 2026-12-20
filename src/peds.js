@@ -377,9 +377,9 @@ export class Peds {
   chatter(p, pl) {
     if (G.state !== 'play' || pl.vehicle || !G.voice || p.officer || p.script) return;
     const d = Math.hypot(p.x - pl.x, p.z - pl.z);
-    if (d > SPEECH_CATS.ambient.foot) return;
+    if (d > SPEECH_CATS.ambient.start) return;
     const facing = Math.abs(angleDiff(p.h, Math.atan2(pl.x - p.x, pl.z - p.z))) < 1.2;
-    if (d < SPEECH_CATS.greet.foot - 1 && facing && G.voice.ready(p, 'greet')) {
+    if (d < SPEECH_CATS.greet.start && facing && G.voice.ready(p, 'greet')) {
       if (p.bark('greet', 'greet', 2.4)) { p.human.wave = 1.2; return; }
     }
     if (G.voice.ready(p, 'ambient')) p.bark('ambient', 'ambient', 3.2);

@@ -57,7 +57,8 @@ const range = await page.evaluate(() => {
 const lastOn = (vols) => { let r = 0; range.D.forEach((d, i) => { if (vols[i] > 0) r = d; }); return r; };
 const falling = (vols) => vols.every((x, i) => i === 0 || x <= vols[i - 1] + 1e-9);
 console.log('range D =', JSON.stringify(range.D)); for (const [k, v] of Object.entries(range.foot)) console.log('  foot', k.padEnd(7), JSON.stringify(v)); for (const [k, v] of Object.entries(range.car)) console.log('  car ', k.padEnd(7), JSON.stringify(v));
-check(results, 'on foot: chatter heard up to ~11 m, greetings ~7 m, reactions ~14 m, shouts ~20 m', lastOn(range.foot.ambient) === 10.5 && lastOn(range.foot.greet) === 5 && lastOn(range.foot.react) === 13.5 && lastOn(range.foot.shout) === 18,
+// chatter/greetings start only within 7 / 5.5 m; reactions and shouts are audible to ~90 % of 14 / 20 m (fade-out)
+check(results, 'on foot: chatter starts within 7 m, greetings 5.5 m, reactions heard to ~12-14 m, shouts ~18-20 m', lastOn(range.foot.ambient) === 7 && lastOn(range.foot.greet) === 5 && lastOn(range.foot.react) === 12 && lastOn(range.foot.shout) === 18,
   { ambient: lastOn(range.foot.ambient), greet: lastOn(range.foot.greet), react: lastOn(range.foot.react), shout: lastOn(range.foot.shout) });
 check(results, 'on foot: volume falls with distance', Object.values(range.foot).every(falling) && range.foot.react[0] > 2.5 * range.foot.react[5], { react1m: range.foot.react[0], react10m: range.foot.react[5] });
 check(results, 'in car: no chatter at all; reactions/shouts only within 4 m', range.car.ambient.every((x) => x === 0) && lastOn(range.car.react) <= 3 && lastOn(range.car.shout) <= 3 && range.car.react[0] > 0, { react: lastOn(range.car.react), shout: lastOn(range.car.shout) });
@@ -143,7 +144,7 @@ console.log('crowd:', JSON.stringify({ sec: crowd.sec, avgNear: crowd.avgNear, b
 for (const s of crowd.spoken) console.log('  ', JSON.stringify(s));
 const chat = crowd.spoken.filter((s) => s.cat === 'ambient' || s.cat === 'greet');
 check(results, 'crowd walk: chatter happens, but not with everyone (<= 1 line per 6 s)', chat.length >= 3 && chat.length <= crowd.sec / 6, { lines: chat.length, sec: crowd.sec, avgPedsWithin11m: crowd.avgNear });
-check(results, 'crowd walk: chatter only within 11 m (greetings within 7 m)', chat.every((s) => s.cat === 'ambient' ? s.d <= 11 : s.d <= 7), stats(chat.map((s) => s.d)));
+check(results, 'crowd walk: chatter starts only within 7 m (greetings 5.5 m), clearly audible', chat.every((s) => (s.cat === 'ambient' ? s.d <= 7 : s.d <= 5.5) && s.vol >= 0.1), { d: stats(chat.map((s) => s.d)), vol: stats(chat.map((s) => s.vol)) });
 check(results, 'crowd walk: lines never overlap and keep a pause (>= 2 s between starts)', crowd.gaps.every((g) => g >= 2), stats(crowd.gaps));
 check(results, 'crowd walk: no line repeated', new Set(crowd.texts).size === crowd.texts.length, { n: crowd.texts.length });
 

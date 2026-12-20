@@ -23,12 +23,13 @@ const FEMALE = /irina|svetlana|dariya|daria|katya|ekaterina|elena|alena|alyona|m
 const MALE = /pavel|dmitr|maxim|yuri|ivan|nikolai|sergei|\bmale\b|муж/i;
 const genderOf = (name) => (FEMALE.test(name) ? 'f' : MALE.test(name) ? 'm' : '?');
 
-// foot/car: audible radius (m); gain: loudness; prio: priority;
-// gap: s between line starts of this category (anyone); quiet: s of silence after any pedestrian line;
-// cd: s before the same person says a line of this category again
+// foot/car: audible radius (m; the line fades out towards it and is cut past it); start: a line of this category
+// only starts this close (chatter starts near the player, then fades as they walk away); gain: loudness;
+// prio: priority; gap: s between line starts of this category (anyone); quiet: s of silence after any pedestrian
+// line; cd: s before the same person says a line of this category again
 export const SPEECH_CATS = {
-  ambient: { foot: 11, car: 0, gain: 0.75, prio: 1, gap: 9, quiet: 4, cd: 45 },  // chatter, jokes, complaints
-  greet: { foot: 7, car: 0, gain: 0.8, prio: 1, gap: 6, quiet: 2, cd: 120 },     // a passer-by greets the player
+  ambient: { foot: 11, start: 7, car: 0, gain: 0.75, prio: 1, gap: 9, quiet: 4, cd: 45 },  // chatter, jokes, complaints
+  greet: { foot: 7, start: 5.5, car: 0, gain: 0.8, prio: 1, gap: 6, quiet: 2, cd: 120 },   // a passer-by greets the player
   react: { foot: 14, car: 4, gain: 0.95, prio: 2, gap: 1.2, quiet: 0, cd: 4 },   // bumped, honked at, weapon, crash...
   shout: { foot: 20, car: 4, gain: 1.0, prio: 3, gap: 0.4, quiet: 0, cd: 2.5 },  // panic, police orders, run over
   talk: { foot: 8, car: 0, gain: 1.0, prio: 4, gap: 0, quiet: 0, cd: 0 },        // conversation started by the player
@@ -177,7 +178,8 @@ export class Voice {
   ready(p, cat) {
     const C = SPEECH_CATS[cat];
     if (!C || G.state !== 'play' || !G.player) return false;
-    if (this.rel(cat, this.distTo(p), this.inCar(), 1) < MIN_REL) return false;
+    const d = this.distTo(p);
+    if ((C.start && d > C.start) || this.rel(cat, d, this.inCar(), 1) < MIN_REL) return false;
     if (!this.cooled(p, cat, C)) return false;
     return !this.cur || C.prio > this.cur.prio;
   }
@@ -249,7 +251,7 @@ export class Voice {
     if (cat !== 'story' && G.state !== 'play') return done('gated');
     if (req.ped || req.me) {
       const rel = req.me ? (inCar ? 0 : 1) : this.rel(cat, d, inCar, req.gain || 1);
-      if (rel <= 0) return done('gated');
+      if (rel <= 0 || (C.start && !req.fixed && !req.me && d > C.start)) return done('gated');
       if (rel < MIN_REL) return done('quiet');
       if (!req.fixed && !this.cooled(req.me ? null : req.ped, cat, C)) return done('cool');
     }
