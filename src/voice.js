@@ -4,7 +4,8 @@
 //
 // speechSynthesis cannot be routed through WebAudio: there is only a per-utterance volume/pitch/rate/voice and a
 // global cancel(). Pedestrian speech is therefore "spatialised" here:
-//  - every category has an audible radius on foot and in a car (closed windows: <= 4 m, x0.3 volume);
+//  - every category has an audible radius on foot and in a car (closed windows: <= 4 m, x0.3 volume; an open
+//    vehicle with spec.open, e.g. a motorbike: half the radius, x0.6; no chatter in any vehicle);
 //  - the volume of each phrase is computed from the distance to the player at the moment it starts; long lines are
 //    split into phrases, so the volume is re-evaluated (and the rest dropped) while the player walks/drives away;
 //  - speech of a pedestrian who left the radius (player walked/drove off, ped despawned) is cut, and so is any
@@ -36,6 +37,7 @@ export const SPEECH_CATS = {
   story: { foot: Infinity, car: Infinity, gain: 1, prio: 5, gap: 0, quiet: 0, cd: 0 }, // missions, TV, scripted
 };
 const CAR_GAIN = 0.3;   // closed windows
+const OPEN_GAIN = 0.6;  // open vehicle (vehicle.spec.open, e.g. a motorbike): engine and wind, no glass
 const NEAR = 1.5;       // full volume up to this distance
 const MIN_REL = 0.05;   // a phrase quieter than this (relative to the sliders) is not started at all
 
@@ -145,11 +147,18 @@ export class Voice {
   // 0..1 relative loudness (no sliders); 0 = out of range
   rel(cat, d, inCar, gain = 1) {
     const C = SPEECH_CATS[cat] || SPEECH_CATS.react;
-    const R = inCar ? C.car : C.foot;
+    const R = this.radius(C, inCar);
     if (!(R > 0) || d > R) return 0;
     const fall = d <= NEAR ? 1 : Math.pow(clamp(1 - (d - NEAR) / (C.foot - NEAR), 0, 1), 1.3);
-    return C.gain * gain * fall * (inCar ? CAR_GAIN : 1);
+    return C.gain * gain * fall * (inCar ? (this.open() ? OPEN_GAIN : CAR_GAIN) : 1);
   }
+  // audible radius of a category for the player on foot / in a closed car / on an open vehicle (half the foot
+  // radius, at least the car one; never chatter)
+  radius(C, inCar) {
+    if (!inCar) return C.foot;
+    return this.open() ? (C.car > 0 ? Math.max(C.car, C.foot * 0.5) : 0) : C.car;
+  }
+  open() { const v = G.player && G.player.vehicle; return !!(v && v.spec && v.spec.open); }
   distTo(p) { const pl = G.player; return pl ? Math.hypot(p.x - pl.x, p.z - pl.z) : 0; }
   inCar() { return !!(G.player && G.player.vehicle); }
 
@@ -228,7 +237,7 @@ export class Voice {
     const p = c.ped;
     if (!p) return;
     const C = SPEECH_CATS[c.cat];
-    const R = inCar ? C.car : C.foot;
+    const R = this.radius(C, inCar);
     const d = this.distTo(p);
     const gone = !c.req.fixed && (p.state === 'passenger' || (G.peds && !G.peds.list.includes(p)));
     if (gone || !(R > 0) || d > R * 1.12 + 0.6) this.stop(gone ? 'gone' : inCar && R < C.foot ? 'car' : 'range', d);

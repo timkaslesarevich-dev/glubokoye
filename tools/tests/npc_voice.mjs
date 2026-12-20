@@ -50,9 +50,13 @@ const range = await page.evaluate(() => {
   const foot = { ambient: run('ambient'), greet: run('greet'), react: run('react'), shout: run('shout') };
   const v = new Vehicle('sedan', pl.x, pl.z, pl.h, {}); pl.finishEnter(v); step(2, 1 / 60);
   const car = { ambient: run('ambient'), react: run('react'), shout: run('shout') };
+  // an open vehicle (motorbike: spec.open) - no glass, but engine and wind
+  const spec0 = v.spec; v.spec = Object.assign(Object.create(spec0), { open: true });
+  const open = { ambient: run('ambient'), react: run('react'), shout: run('shout') };
+  v.spec = spec0;
   pl.exitVehicle(true); step(10, 1 / 60);
   G.peds.remove(p);
-  return { D, foot, car };
+  return { D, foot, car, open };
 });
 const lastOn = (vols) => { let r = 0; range.D.forEach((d, i) => { if (vols[i] > 0) r = d; }); return r; };
 const falling = (vols) => vols.every((x, i) => i === 0 || x <= vols[i - 1] + 1e-9);
@@ -62,6 +66,8 @@ check(results, 'on foot: chatter starts within 7 m, greetings 5.5 m, reactions h
   { ambient: lastOn(range.foot.ambient), greet: lastOn(range.foot.greet), react: lastOn(range.foot.react), shout: lastOn(range.foot.shout) });
 check(results, 'on foot: volume falls with distance', Object.values(range.foot).every(falling) && range.foot.react[0] > 2.5 * range.foot.react[5], { react1m: range.foot.react[0], react10m: range.foot.react[5] });
 check(results, 'in car: no chatter at all; reactions/shouts only within 4 m', range.car.ambient.every((x) => x === 0) && lastOn(range.car.react) <= 3 && lastOn(range.car.shout) <= 3 && range.car.react[0] > 0, { react: lastOn(range.car.react), shout: lastOn(range.car.shout) });
+check(results, 'open vehicle: no chatter, half radius (reactions <= 7 m, shouts <= 10 m), x0.6', range.open.ambient.every((x) => x === 0) && lastOn(range.open.react) === 7 && lastOn(range.open.shout) === 9
+  && range.open.react.every((x, i) => x === 0 || Math.abs(x - 0.6 * range.foot.react[i]) < 0.002), { react: lastOn(range.open.react), shout: lastOn(range.open.shout), react1m: range.open.react[0] });
 check(results, 'in car: x0.3 of the on-foot volume', range.car.react.every((x, i) => x === 0 || Math.abs(x - 0.3 * range.foot.react[i]) < 0.002), { car1m: range.car.react[0], foot1m: range.foot.react[0] });
 
 // ---------------------------------------------------------------- cut-offs, phrases, story lines
