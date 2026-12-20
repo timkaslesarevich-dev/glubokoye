@@ -1,0 +1,17 @@
+{
+  "name": "grand-theft-glubokoye",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Grand Theft Glubokoye - browser 3D open-world sandbox (three.js). Build/test tooling only; the game itself runs from static files.",
+  "scripts": {
+    "serve": "python3 -m http.server 8000",
+    "build:single": "node tools/build-single.mjs",
+    "verify:single": "node tools/build-single.mjs --verify",
+    "smoke": "node tools/smoke.mjs",
+    "smoke:single": "node tools/smoke.mjs --file dist/GrandTheftGlubokoye.html"
+  },
+  "devDependencies": {
+    "esbuild": "0.24.2",
+    "three": "0.170.0"
+  }
+}

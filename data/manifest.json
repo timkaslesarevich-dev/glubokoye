@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "about": "Files under data/ that the game loads through src/assets.js (assetBytes, assetUrl, assetJSON, hasAsset). tools/build-single.mjs embeds every listed file into the single-file build. Entry: \"dir/file.ext\" or {\"path\": \"dir/file.ext\", \"gzip\": true}; paths are relative to data/, characters A-Z a-z 0-9 . _ - /. Edit with: node tools/manifest.mjs add|remove|check|list",
+  "assets": []
+}
