@@ -372,6 +372,7 @@ export class HUD {
       <div class="set"><label>Погода</label><select id="sWeather"><option value="clear">Ясно</option><option value="rain">Дождь</option><option value="snow">Снег</option></select></div>
       <div class="set"><label>Показывать FPS</label><input type="checkbox" id="sFps"></div>
       <div class="set"><label>Озвучка реплик (голос Windows)</label><input type="checkbox" id="sVoice"></div>
+      <div class="set"><label>Голоса жителей</label><input type="range" id="sPedVoice" min="0" max="1" step="0.05"></div>
       <div class="set note">Качество «Низкое» отключает тени и уменьшает дальность прорисовки — для слабых компьютеров.</div>`;
     const bind = (id, key, conv, after) => {
       const e = $(id);
@@ -394,6 +395,7 @@ export class HUD {
     bind('sTime', 'timeSpeed', Number, () => { G.timeSpeed = s.timeSpeed / 60; });
     bind('sFps', 'showFps');
     bind('sVoice', 'voice', null, () => { if (!G.settings.voice && G.voice) G.voice.cancel(); });
+    bind('sPedVoice', 'pedVoice', Number, () => { if (!G.settings.pedVoice && G.voice) G.voice.stopPeds('settings'); });
     $('sHour').addEventListener('change', (e) => { if (e.target.value) { G.time = Number(e.target.value); } e.target.value = ''; });
     $('sSeason').value = G.winter ? 'winter' : 'summer';
     $('sSeason').addEventListener('change', (e) => G.game.setSeason(e.target.value === 'winter'));

@@ -51,6 +51,27 @@ check(results, 'in car: zero pedestrian utterances farther than 4.5 m', far.leng
 check(results, 'in car: no ambient chatter / greetings', inCar.filter((r) => r.cat === 'ambient' || r.cat === 'greet').length === 0 && (inCar.length === 0 || inCar.every((r) => r.cat)), { cats: [...new Set(inCar.map((r) => r.cat))] });
 check(results, 'in car: muffled volume (<= 0.35)', inCar.every((r) => r.vol <= 0.35), stats(inCar.map((r) => r.vol)));
 
+// right next to the car (<= 4 m) a reaction is still heard, muffled
+const near = await page.evaluate(() => {
+  const { G, step } = window.__ggg;
+  const pl = G.player, v = pl.vehicle;
+  if (!v) return null;
+  v.vx = 0; v.vz = 0; step(2, 1 / 60);
+  const out = [];
+  for (const d of [2, 3.5, 4.5, 6]) {
+    const p = G.peds.spawnAt('man', pl.x + d, pl.z); p.x = pl.x + d; p.z = pl.z; p.state = 'idle'; p.t = 30;
+    G.voice.cancel(); G.voice.catNext = {}; G.voice.pedEnd = -1e9;
+    const n0 = window.__tts.rec.length;
+    const ok = G.voice.ped(p, 'Ну чего сигналишь?', 'react', 'grumble');
+    const r = window.__tts.rec[n0];
+    out.push({ d, ok, vol: r ? +r.volume.toFixed(3) : null });
+    G.peds.remove(p);
+  }
+  return out;
+});
+console.log('next to the car:', JSON.stringify(near));
+check(results, 'in car: a reaction within 4 m is heard, muffled (<= 0.35); none beyond 4 m', near && near.filter((x) => x.d <= 4).every((x) => x.ok && x.vol > 0 && x.vol <= 0.35) && near.filter((x) => x.d > 4).every((x) => !x.ok), near);
+
 // a line that starts while on foot next to a pedestrian is cut when the player drives off
 const cut = await page.evaluate(() => {
   const { G, Vehicle, step } = window.__ggg; const H = window.__npc;
@@ -61,10 +82,12 @@ const cut = await page.evaluate(() => {
   window.speechSynthesis.cancel();
   const text = 'Слыхал? На Кагальном сегодня так клюёт, что мой сосед с утра три ведра карасей натаскал, а потом ещё и щуку.';
   const n0 = window.__tts.rec.length;
-  G.voice.ped(p, text, 'ambient');
+  // fresh pacing (no cooldowns from the drive above), then the long line
+  if (G.voice.catNext) { G.voice.catNext = {}; G.voice.pedEnd = -1e9; }
+  const ok = G.voice.ped(p, text, 'ambient');
   step(1, 1 / 60);
-  const r = window.__tts.rec[n0];
-  if (!r) return { spoken: false };
+  const r = window.__tts.rec.slice(n0).find((x) => text.startsWith(x.text.slice(0, 20)));
+  if (!r) return { spoken: false, ok };
   const v = new Vehicle('hatch', pl.x - 2.5, pl.z, pl.h, {});
   G.player.finishEnter(v);
   const t0 = G.now; let cutAt = null;

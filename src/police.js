@@ -200,7 +200,7 @@ export class Police {
       o.officer = true; o.state = 'officer'; o.car = v; o.hp = 140;
       o.walkSpeed = 1.4;
       this.officers.push(o);
-      if (rng.chance(0.6)) o.say(rng.pick(['Стаяць! Міліцыя!', 'Руки за голову!', 'Стоять на месте!', 'Ни с места!']), 2.4);
+      if (rng.chance(0.6)) o.bark('police', 'shout', 2.4); // phrase bank (pedtalk.js); a shout: <= 4 m when the player is in a car
     }
   }
 
