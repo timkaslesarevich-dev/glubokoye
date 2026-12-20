@@ -59,7 +59,16 @@ function speakable(text, lang) {
   if (!/^be/i.test(lang || '')) s = s.replace(/ў/g, 'у').replace(/Ў/g, 'У').replace(/і/g, 'и').replace(/І/g, 'И').replace(/['’ʼ](?=[яеёюиЯЕЁЮИ])/g, 'ъ');
   return s;
 }
-// split a long line into phrases of at least ~28 characters (sentence boundaries only)
+// split a sentence longer than ~90 characters at the comma/dash nearest to its middle (each half >= 25 chars)
+function halve(s) {
+  if (s.length <= 90) return [s];
+  let best = -1;
+  const re = /[,;:]\s|\s[—–]\s/g;
+  for (let m; (m = re.exec(s));) { const i = m.index + (m[0][0] === ' ' ? 0 : 1); if (i >= 25 && s.length - i >= 25 && (best < 0 || Math.abs(i - s.length / 2) < Math.abs(best - s.length / 2))) best = i; }
+  if (best < 0) return [s];
+  return [...halve(s.slice(0, best).trim()), ...halve(s.slice(best).replace(/^[\s—–]+/, '').trim())];
+}
+// split a long line into phrases of at least ~28 characters at sentence boundaries (overlong sentences at a comma)
 export function phrases(text) {
   if (text.length <= 48) return [text];
   const parts = text.match(/[^.!?…]+[.!?…]+[»"]?\s*|[^.!?…]+$/g) || [text];
@@ -70,7 +79,7 @@ export function phrases(text) {
     else { out.push(cur.trim()); cur = p; }
   }
   if (cur.trim()) { if (out.length && cur.trim().length < 12) out[out.length - 1] += ' ' + cur.trim(); else out.push(cur.trim()); }
-  return out;
+  return out.flatMap(halve);
 }
 const frac = (x) => x - Math.floor(x);
 // a word ending (Cyrillic-aware: \b only knows ASCII letters)

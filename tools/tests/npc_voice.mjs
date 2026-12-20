@@ -186,6 +186,44 @@ check(results, 'reaction: sees a gun (and may run)', !!react.weapon, { line: rea
 check(results, 'reaction: witnesses the player crash (stops to look)', !!react.crash && react.crashIdle, react.crash);
 check(results, 'title screen: pedestrians are silent', react.titleOk === false && react.titleSpoken === 0, react.titleSpoken);
 
+// ---------------------------------------------------------------- voices, profiles, phrases, settings
+const prof = await page.evaluate(async () => {
+  const { G } = window.__ggg; const V = G.voice; const pl = G.player;
+  const VM = await import('/src/voice.js');
+  const out = { kinds: {} };
+  for (const kind of ['man', 'woman', 'granny', 'police']) {
+    const ps = []; for (let i = 0; i < 12; i++) { const p = G.peds.spawnAt(kind, pl.x + 3, pl.z); ps.push(p); }
+    const vp = ps.map((p) => V.profile(p));
+    const voices = vp.map((x) => (V.pick(x.female, x.seed) || {}).name || '-');
+    out.kinds[kind] = { pitch: [+Math.min(...vp.map((x) => x.pitch)).toFixed(2), +Math.max(...vp.map((x) => x.pitch)).toFixed(2)], rate: [+Math.min(...vp.map((x) => x.rate)).toFixed(2), +Math.max(...vp.map((x) => x.rate)).toFixed(2)],
+      voices: [...new Set(voices.map((n) => n.split(' ')[1]))], female: vp.every((x) => x.female) ? 'all' : vp.some((x) => x.female) ? 'some' : 'none' };
+    for (const p of ps) G.peds.remove(p);
+  }
+  out.recVoices = [...new Set(window.__tts.rec.map((r) => r.voice))];
+  out.recLangs = [...new Set(window.__tts.rec.map((r) => r.lang))];
+  out.split = VM.phrases('Слыхал? На Кагальном сегодня так клюёт, что мой сосед с утра три ведра карасей натаскал, а потом ещё и щуку.');
+  out.split2 = VM.phrases('Ох, сынок, слухай. На Кагальном сегодня так клюёт, что сосед с утра три ведра карасей натаскал. А потом ещё и щуку поймал, во какую!');
+  // "Голоса жителей": slider in the settings menu, persisted
+  G.hud.openMenu('settings');
+  const el = document.getElementById('sPedVoice');
+  out.slider = !!el; out.sliderLabel = el ? el.parentElement.textContent.trim() : null; out.default = el ? Number(el.value) : null;
+  if (el) { el.value = '0.35'; el.dispatchEvent(new Event('input')); }
+  out.setting = G.settings.pedVoice;
+  try { out.saved = JSON.parse(localStorage.getItem('ggg_settings_v1')).pedVoice; } catch (e) { out.saved = null; }
+  G.hud.closeMenu(); G.settings.pedVoice = out.default; G.game.saveSettings();
+  return out;
+});
+console.log('profiles:', JSON.stringify(prof.kinds));
+console.log('voices used:', JSON.stringify(prof.recVoices), JSON.stringify(prof.recLangs));
+console.log('phrases:', JSON.stringify(prof.split), JSON.stringify(prof.split2));
+const K = prof.kinds;
+check(results, 'profiles: women/grannies female and higher, men/police male and lower, grannies slower, spread within a type', K.woman.female === 'all' && K.granny.female === 'all' && K.man.female === 'none' && K.police.female === 'none'
+  && K.granny.pitch[0] > K.man.pitch[1] && K.granny.rate[1] < K.man.rate[1] && K.man.pitch[1] - K.man.pitch[0] > 0.15 && K.woman.rate[1] - K.woman.rate[0] > 0.08, K);
+check(results, 'several voices per gender are used (stable per person)', K.man.voices.length >= 2 && K.woman.voices.length >= 2, { man: K.man.voices, woman: K.woman.voices });
+check(results, 'only Russian voices spoke (the en-US default was never used)', prof.recLangs.every((l) => /^ru/.test(l)) && !prof.recVoices.some((v) => /English/.test(v || '')), prof.recLangs);
+check(results, 'overlong sentences split at a comma, sentences kept whole otherwise', prof.split.length === 2 && prof.split.every((x) => x.length >= 25) && prof.split2.length === 3, prof.split.map((x) => x.length));
+check(results, 'setting "Голоса жителей": slider, default 0.8, persisted', prof.slider && /Голоса жителей/.test(prof.sliderLabel) && prof.default === 0.8 && prof.setting === 0.35 && prof.saved === 0.35, { label: prof.sliderLabel, def: prof.default, set: prof.setting, saved: prof.saved });
+
 check(results, 'zero console errors', errors.length === 0, errors.slice(0, 5));
 await browser.close();
 const failed = results.filter((r) => !r.ok).length;
